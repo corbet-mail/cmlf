@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Declares the plus-address filing rule on EVERY mailbox, a person's or a team's (owner 2026-11-27: "Plus adresses are a thing for EVERY adress. Team or
+personal."): mail to name+tag@domain is filed into the folder `tag`, created on demand. The rule is one Sieve script per account
+(files/plusaddress-autofolder.sieve); Stalwart keeps Sieve scripts with the account's data, so a new account (a new person, a mailbox turned into a team
+account) starts WITHOUT it, and mail then piles up unfiled in its Inbox (found 2026-11-27 on ten team accounts and two new personal ones). This CronJob is
+the declaration: for every User and Group account it makes sure the active Sieve script is the declared one.
+  - active script with the declared text (whatever its name): unchanged;
+  - no active script: the declared one is created as `plusaddress-autofolder` and activated;
+  - an active script with OTHER text: left alone and reported (`differs`), exit code 0: somebody wrote a rule of their own on purpose.
+  - EXCEPTION, an explicit declaration: an account named in files/sieve-own.json gets the script of that file instead (for example the redirect rule of one plain
+    address plus the plus-address rule). Its previous active script of other text is TAKEN OVER, never deleted: the new
+    script is activated, the old one stays on the account inactive, and its name is printed (`taking over`).
+Idempotent; exit 1 on any error. Prints one line per changed or differing account and a summary, never a secret.
+SIEVE_APPLY_DRY_RUN=1 prints what it would do and changes nothing."""
+import base64
+import json
+import os
+import ssl
+import urllib.request
+
+BASE = os.environ["STALWART_URL"]
+CA = os.environ.get("STALWART_CA", "/ca/ca.crt")
+RULE_FILE = os.environ.get("SIEVE_FILE", "/code/plusaddress-autofolder.sieve")
+NAME = "plusaddress-autofolder"
+USING = ["urn:ietf:params:jmap:core", "urn:stalwart:jmap", "urn:ietf:params:jmap:sieve", "urn:ietf:params:jmap:blob"]
+OWN_FILE = os.environ.get("SIEVE_OWN_FILE", "/code/sieve-own.json")
+OWN_DIR = os.environ.get("SIEVE_OWN_DIR", "/code")
+DRY = os.environ.get("SIEVE_APPLY_DRY_RUN") == "1"
+
+
+def call(admin, calls):
+    body = json.dumps({"using": USING, "methodCalls": calls}).encode()
+    req = urllib.request.Request(BASE + "/jmap/", data=body, method="POST", headers={
+        "Content-Type": "application/json", "User-Agent": "sieve-apply/1",
+        "Authorization": "Basic " + base64.b64encode(admin.encode()).decode()})
+    ctx = None
+    if BASE.startswith("https"):
+        ctx = ssl.create_default_context(cafile=CA) if CA else ssl.create_default_context()
+    with urllib.request.urlopen(req, context=ctx, timeout=60) as r:
+        out = json.load(r)["methodResponses"]
+    for name, result, _ in out:
+        if name == "error":
+            raise SystemExit(f"sieve: {calls[0][0]}: {result.get('type')} {result.get('description', '')}")
+    return [result for _, result, _ in out]
+
+
+def norm(text):
+    """The text of a script without what does not matter: line endings and trailing blanks."""
+    return "\n".join(line.rstrip() for line in text.replace("\r\n", "\n").split("\n")).strip()
+
+
+def own_scripts():
+    """{account name: (script name, text)} of the accounts with a declared script of their own; {} when there is no declaration."""
+    if not os.path.exists(OWN_FILE):
+        return {}
+    out = {}
+    for acct, d in json.load(open(OWN_FILE)).items():
+        if acct.startswith("_"):
+            continue
+        with open(os.path.join(OWN_DIR, d["file"])) as f:
+            out[acct] = (d["name"], f.read())
+    return out
+
+
+def main():
+    admin = os.environ["STALWART_RECOVERY_ADMIN"]
+    if not admin:
+        raise SystemExit("sieve: the admin credential is empty")
+    rule = os.environ.get("SIEVE_TEXT")  # a one-off run by hand passes the text; the CronJob reads the mounted file
+    if not rule:
+        with open(RULE_FILE) as f:
+            rule = f.read()
+    want = norm(rule)
+    if "fileinto" not in want or ":detail" not in want:
+        raise SystemExit(f"sieve: {RULE_FILE} does not look like the plus-address rule")
+    accounts = [a for a in call(admin, [["x:Account/get", {"ids": None}, "0"]])[0]["list"] if a.get("@type") in ("User", "Group")]
+    own = own_scripts()
+    same = created = differs = 0
+    for a in sorted(accounts, key=lambda a: (a.get("name") or "")):
+        aid, label = a["id"], f"{a.get('@type')} {a.get('name')}"
+        scripts = call(admin, [["SieveScript/get", {"accountId": aid, "ids": None}, "0"]])[0].get("list") or []
+        active = [s for s in scripts if s.get("isActive")]
+        name, text, want_here, takeover = NAME, rule, want, False
+        if a.get("name") in own:
+            name, text = own[a["name"]]
+            want_here, takeover = norm(text), True
+        if active:
+            blob = call(admin, [["Blob/get", {"accountId": aid, "ids": [active[0]["blobId"]], "properties": ["data:asText"]}, "0"]])[0].get("list") or [{}]
+            if norm(blob[0].get("data:asText") or "") == want_here:
+                same += 1
+            elif not takeover:
+                differs += 1
+                print(f"sieve: differs: {label} has its own active script `{active[0].get('name')}`; left alone")
+                continue
+            else:
+                if active[0].get("name") == name:
+                    raise SystemExit(f"sieve: {label}: the active script already has the declared name `{name}` with other text: refusing to destroy it")
+                print(f"sieve: taking over: {label}: the declared script replaces the active `{active[0].get('name')}`, which stays on the account, inactive")
+            if norm(blob[0].get("data:asText") or "") == want_here:
+                continue
+        if DRY:
+            created += 1
+            print(f"sieve: would create and activate {'the declared script `' + name + '`' if takeover else 'the rule'} on {label}")
+            continue
+        # an inactive script of our name with other text would block the create by its name: replace it
+        stale = [s["id"] for s in scripts if s.get("name") == name and not s.get("isActive")]
+        setargs = {"accountId": aid, "create": {"s": {"name": name, "blobId": "#b"}}, "onSuccessActivateScript": "#s"}
+        if stale:
+            setargs["destroy"] = stale
+        res = call(admin, [["Blob/upload", {"accountId": aid, "create": {"b": {"data": [{"data:asText": text.replace("\r\n", "\n").replace("\n", "\r\n")}]}}}, "0"],
+                           ["SieveScript/set", setargs, "1"]])
+        if "s" not in (res[1].get("created") or {}):
+            raise SystemExit(f"sieve: {label}: not created: {res[1].get('notCreated')}")
+        back = call(admin, [["SieveScript/get", {"accountId": aid, "ids": None}, "0"]])[0].get("list") or []
+        if not any(s.get("isActive") and s.get("name") == name for s in back):
+            raise SystemExit(f"sieve: {label}: the rule was created but is not active")
+        if takeover and active and not any(s["id"] == active[0]["id"] and not s.get("isActive") for s in back):
+            raise SystemExit(f"sieve: {label}: the previous script `{active[0].get('name')}` is gone or still active")
+        created += 1
+        print(f"sieve: created and activated on {label}" + (f" as `{name}`" if takeover else ""))
+    print(f"sieve: {len(accounts)} accounts: {same} unchanged, {created} {'to create' if DRY else 'created'}, {differs} with a script of their own")
+
+
+if __name__ == "__main__":
+    main()
