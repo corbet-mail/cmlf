@@ -41,6 +41,18 @@ check("--check passes on fresh output", gen("--check").returncode == 0)
 open(p("r.sieve"), "a").write("# edited\n")
 r = gen("--check")
 check("--check fails on a changed file", r.returncode == 1 and "r.sieve" in r.stderr, r.stderr)
+# --declared: every bucket (the senders' and the default) must be an alias of an account of the plan
+open(p("r.sieve"), "w").write(red)
+plan = {"items": {"a": {"aliases": {"x": {"name": "box+shop"}, "y": {"name": "box+misc"}}}, "b": {"aliases": None}}}
+json.dump(plan, open(p("plan.json"), "w"))
+r = gen("--check", "--declared", p("plan.json"))
+check("--declared passes when every bucket is an alias", r.returncode == 0 and "every bucket is a declared address" in r.stdout, r.stdout + r.stderr)
+del plan["items"]["a"]["aliases"]["y"]
+json.dump(plan, open(p("plan.json"), "w"))
+r = gen("--check", "--declared", p("plan.json"))
+check("--declared names the bucket that is no alias", r.returncode == 1 and "['misc']" in r.stderr and "plan.json" in r.stderr, r.stdout + r.stderr)
+r = gen("--check", "--declared")
+check("--declared without a file stops", r.returncode != 0 and "needs the account plan" in r.stderr, r.stderr)
 r = subprocess.run([sys.executable, "-I", tool], env={k: v for k, v in env.items() if k != "CMLF_REDIRECT_OUT"}, capture_output=True, text=True)
 check("a missing variable stops the tool", r.returncode != 0 and "CMLF_REDIRECT_OUT" in r.stderr, r.stderr)
 if fails:
