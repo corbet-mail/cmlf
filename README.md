@@ -1,5 +1,9 @@
 # cmlf
 
+<!-- ccid:security:begin (rendered by ccid render; do not edit by hand) -->
+**Security and dependencies:** watched by Renovate (with OSV vulnerability alerts); an update is merged only when its tests pass. See the [security policy](SECURITY.md).
+<!-- ccid:security:end -->
+
 The mail filter family. Today it holds the programs that declare the Sieve filing rules of a Stalwart mail server. Stdlib-only Python 3, deployed through nixmail (`packages.<system>.cmlf`).
 
 ## `cmlf-sieve-apply`
