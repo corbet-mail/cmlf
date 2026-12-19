@@ -14,9 +14,16 @@ mode = "native"
 kind = "nix"
 mode = "eval"
 
+# The Sieve rule in the interpreter of the mail server: tests/engine compiles the declared plus-address rule and the two generated scripts with the
+# Stalwart release's own Sieve crate (a git dependency on its release tag; Cargo.lock is committed) and runs them against messages. It runs the generator,
+# so it needs python3.
+[checks.rule]
+kind = "cargo"
+actions = ["fmt", "test", "clippy"]
+
 [jobs.verify]
 scheduler = "forgejo"
 runs_on = "linux"
-checks = ["native", "eval"]
+checks = ["native", "eval", "rule"]
 workflow = "ci"
 command = ["ccid:run-declared-checks"]

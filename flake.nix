@@ -28,6 +28,7 @@
           ''
             install -Dm755 ${./tools}/cmlf-sieve-apply $out/bin/cmlf-sieve-apply
             install -Dm755 ${./tools}/cmlf-rule-gen $out/bin/cmlf-rule-gen
+            install -Dm644 ${./rules}/plusaddress-autofolder.sieve $out/share/cmlf/plusaddress-autofolder.sieve
             patchShebangs $out/bin
             install -Dm644 ${./COPYING} $out/share/licenses/cmlf/COPYING
             install -Dm644 ${./COPYING.LESSER} $out/share/licenses/cmlf/COPYING.LESSER

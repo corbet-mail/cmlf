@@ -1,0 +1,4 @@
+# The Rust part of cmlf: the test that runs the declared Sieve rule in the Sieve engine of the mail server (tests/engine). The tools are Python (tools/).
+[workspace]
+members = ["tests/engine"]
+resolver = "3"
