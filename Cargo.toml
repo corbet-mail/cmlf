@@ -7,7 +7,7 @@ resolver = "3"
 
 [package]
 name = "cmlf"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "The mail filter family: declares the Sieve filing rules of the mailboxes of a Stalwart mail server"
 license = "LGPL-3.0-or-later"
@@ -15,7 +15,7 @@ repository = "https://git.corbet.ch/corbet-mail/cmlf"
 readme = "README.md"
 
 [dependencies]
-cmll = { git = "https://git.corbet.ch/corbet-mail/cmll", rev = "1d1e4c208f65a8bf1cee6b2ad1dfe7be7bd113e6" }
+cmll = { git = "https://git.corbet.ch/corbet-mail/cmll", rev = "d187c1c0ddfac8af954892c74bebb92e9a7ad141" }
 regex = "1"
 serde_json = { version = "1", features = ["preserve_order"] }
 
