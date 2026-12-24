@@ -42,7 +42,7 @@ fn a_value_that_could_leave_its_quotes_is_refused() {
     let mut table = redirect();
     table["default"] = json!("a\" b");
     let refused = redirect_script(&table, PLUS, note("n")).unwrap_err();
-    assert_eq!(refused, "cmlf-rule-gen: refusing the value 'a\" b'");
+    assert_eq!(refused, "cmlf-rule-gen: refusing the value \"a\\\" b\"");
 }
 
 #[test]

@@ -4,7 +4,7 @@
 //! For every User and Group account, the active Sieve script is the declared plus-address rule, or the script
 //! declared for that account. A script somebody wrote is left alone; one that is taken over stays, inactive.
 
-use crate::py::{repr, shown};
+use crate::py::shown;
 use serde_json::{Value, json};
 use std::io::Write;
 
@@ -287,7 +287,9 @@ impl Declared {
             {
                 return Err(format!(
                     "sieve: {label}: the inactive script `{name}` was not destroyed: {}",
-                    destroyed.get("notDestroyed").map_or("None".into(), repr)
+                    destroyed
+                        .get("notDestroyed")
+                        .map_or("null".into(), Value::to_string)
                 ));
             }
         }
@@ -299,7 +301,8 @@ impl Declared {
         if res["created"].get("s").is_none() {
             return Err(format!(
                 "sieve: {label}: not created: {}",
-                res.get("notCreated").map_or("None".into(), repr)
+                res.get("notCreated")
+                    .map_or("null".into(), Value::to_string)
             ));
         }
         let got = one(
@@ -369,7 +372,8 @@ impl Declared {
         if res["updated"].get(id).is_none() {
             return Err(format!(
                 "sieve: {label}: not updated: {}",
-                res.get("notUpdated").map_or("None".into(), repr)
+                res.get("notUpdated")
+                    .map_or("null".into(), Value::to_string)
             ));
         }
         let got = one(

@@ -3,16 +3,16 @@
 
 //! The two generated scripts: redirect by sender, and file by sender; both end with the plus-address rule.
 
-use crate::py::{lines, quoted};
+use crate::py::lines;
 use regex::Regex;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 /// A value that may stand in a script as it is.
 fn plain(v: &Value) -> Result<&str, String> {
     let fine = |c: char| c.is_ascii_alphanumeric() || ".@+_-".contains(c);
     match v.as_str() {
         Some(s) if !s.is_empty() && s.chars().all(fine) => Ok(s),
-        Some(s) => Err(format!("cmlf-rule-gen: refusing the value {}", quoted(s))),
+        Some(s) => Err(format!("cmlf-rule-gen: refusing the value {}", json!(s))),
         None => Err("cmlf-rule-gen: a table lacks a value, or holds one that is not text".into()),
     }
 }

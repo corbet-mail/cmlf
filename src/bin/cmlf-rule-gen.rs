@@ -11,7 +11,7 @@
 
 #![forbid(unsafe_code)]
 
-use cmlf::py::{quoted, read_text};
+use cmlf::py::read_text;
 use cmlf::rulegen::{folder_script, redirect_script, undeclared};
 use serde_json::Value;
 use std::path::Path;
@@ -79,11 +79,10 @@ fn generate(args: &[String]) -> Result<(), String> {
             .ok_or("cmlf-rule-gen: --declared needs the account plan file")?;
         let missing = undeclared(&table, &json(plan)?)?;
         if !missing.is_empty() {
-            let names: Vec<String> = missing.iter().map(|m| quoted(m)).collect();
             eprintln!(
-                "cmlf-rule-gen: not declared in {}: [{}]",
+                "cmlf-rule-gen: not declared in {}: {}",
                 base(plan),
-                names.join(", ")
+                serde_json::json!(missing)
             );
             bad = true;
         }
