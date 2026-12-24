@@ -57,7 +57,7 @@ def left(mail, ids):
 
 
 for number, (server, cli, label) in enumerate(engines()):
-    for case, env_more, accounts in (("apply, then again", {}, None), ("dry run", {"SIEVE_APPLY_DRY_RUN": "1"}, None), ("hand-made script under the declared name", {}, {**SCRIPTS, "handmade": [("plusaddress-hand", "keep;", True)]})):
+    for case, env_more, accounts in (("apply, then again", {}, None), ("dry run", {"SIEVE_APPLY_DRY_RUN": "1"}, None)):
         seen = {}
         for which, command in compare.programs("cmlf-sieve-apply").items():
             mail = Stalwart(server, cli, os.path.join(tmp, f"{number}-{which}-{case[:3]}"), lines=LINES)
@@ -70,6 +70,33 @@ for number, (server, cli, label) in enumerate(engines()):
             problems.append(f"python {seen['python']}\n      rust   {seen['rust']}")
         print("      " + seen["python"][0][0][1].strip().replace("\n", "\n      ") + seen["python"][0][0][2])
         compare.report(f"{label}: {case}", problems)
+    # Intended difference: a declared script in which a filter was added in the web mail. The text has the form the web
+    # mail writes: its header, its require, its rule, then the script it found. The Python program stops at this account.
+    webmail = ('/* @metadata:begin\n{"version":1,"rules":[{"id":"r1","name":"Invoices","enabled":true,"matchType":"all","conditions":[{"field":"subject","comparator":"contains","value":"invoice"}],"actions":[{"type":"move","value":"Taxes"}],"stopProcessing":true}]}\n@metadata:end */\n\n'
+               'require ["envelope", "fileinto", "mailbox"];\n\n# Rule: Invoices\nif header :contains "Subject" "invoice" {\n    fileinto "Taxes";\n    stop;\n}\n\n# --- External rules (managed outside Bulwark) ---\n'
+               'if envelope :is "to" "boss@example.test" { redirect "boss+x@example.test"; }\r\n')
+    seen = {}
+    for which, command in compare.programs("cmlf-sieve-apply").items():
+        mail = Stalwart(server, cli, os.path.join(tmp, f"{number}-{which}-web"), lines=LINES)
+        ids = prepare(mail, {"handmade": [("plusaddress-hand", webmail, True)], "stale": []})
+        env = {"STALWART_URL": mail.url, "STALWART_CA": ca[0], "STALWART_RECOVERY_ADMIN": ADMIN, "SIEVE_FILE": RULE, "SIEVE_OWN_FILE": tmp + "/own.json", "SIEVE_OWN_DIR": tmp}
+        first = compare.run(command, env)
+        after = left(mail, ids)["handmade"]
+        second = compare.run(command, env)
+        seen[which] = (first, second, after, left(mail, ids)["handmade"], left(mail, ids)["team"])
+        mail.stop()
+    python, rust = seen["python"], seen["rust"]
+    problems = []
+    if python[0][0] != 1 or "refusing to destroy it" not in python[0][2]:
+        problems.append(f"python: {python}")
+    kept = [("plusaddress-hand", True, webmail)]
+    for run in rust[:2]:
+        if run[0] != 1 or "differs: User handmade" not in run[1] or "1 of them without the declared script" not in run[2]:
+            problems.append(f"rust: {run}")
+    if rust[2] != kept or rust[3] != kept or not rust[4]:
+        problems.append(f"rust: the script is not as it was, or another account was not served: {rust[2:]}")
+    print("      " + rust[0][1].strip().replace("\n", "\n      ") + "\n      " + rust[0][2].strip())
+    compare.report(f"{label}: a filter added in the web mail to the declared script", problems)
     for what, text in (("of ours", "# plusaddress-autofolder: declared v0\r\nkeep;"), ("somebody wrote", "keep;")):
         seen = {}
         for which, command in compare.programs("cmlf-sieve-apply").items():

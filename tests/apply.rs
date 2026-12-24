@@ -217,16 +217,31 @@ fn a_dry_run_writes_nothing() {
     );
 }
 
+/// A declared script as the web mail leaves it after a filter was added: its header and its rule around our lines.
+fn with_a_web_mail_filter(text: &str) -> String {
+    format!(
+        "/* @metadata:begin\n{{\"version\":1,\"rules\":[]}}\n@metadata:end */\n\nrequire [\"fileinto\"];\n\n# Rule: Invoices\nif header :contains \"Subject\" \"invoice\" {{\n    fileinto \"Taxes\";\n    stop;\n}}\n\n# --- External rules (managed outside Bulwark) ---\n{text}"
+    )
+}
+
 #[test]
-fn a_hand_made_script_under_the_declared_name_is_refused() {
-    let mut s = Stub {
-        accounts: vec!["handmade".into()],
-        ..Stub::default()
-    };
-    s.add("handmade", "plusaddress-hand", "# my own\nkeep;", true);
-    let (result, _) = apply(&mut s, false);
-    assert!(result.unwrap_err().contains("refusing to destroy"));
-    assert_eq!(s.writes, 0);
+fn other_text_under_the_declared_name_stays_and_the_other_accounts_are_served() {
+    for text in ["# my own\nkeep;".to_owned(), with_a_web_mail_filter(OWN)] {
+        let mut s = Stub {
+            accounts: vec!["handmade".into(), "fresh".into()],
+            ..Stub::default()
+        };
+        s.add("handmade", "plusaddress-hand", &text, true);
+        let (result, out) = apply(&mut s, false);
+        assert!(
+            result
+                .unwrap_err()
+                .contains("1 of them without the declared script")
+        );
+        assert!(out.contains("differs: User handmade"), "{out}");
+        assert_eq!(s.active("handmade"), [("plusaddress-hand", text)]);
+        assert_eq!(s.active("fresh"), [(NAME, RULE.to_owned())]);
+    }
 }
 
 #[test]

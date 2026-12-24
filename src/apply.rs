@@ -158,7 +158,7 @@ pub fn run(
     )?;
     if count.blocked > 0 {
         return Err(format!(
-            "sieve: {} of them without the declared script: an inactive script holds its name (see `differs` above)",
+            "sieve: {} of them without the declared script: a script of other text holds its name (see `differs` above)",
             count.blocked
         ));
     }
@@ -235,9 +235,15 @@ impl Declared {
                 );
             }
             if active["name"] == name {
-                return Err(format!(
-                    "sieve: {label}: the active script already has the declared name `{name}` with other text: refusing to destroy it"
-                ));
+                // Somebody's work under the declared name, such as a filter added in the web mail.
+                count.differs += 1;
+                count.blocked += 1;
+                return say(
+                    out,
+                    format!(
+                        "sieve: differs: {label}: the active script has the declared name `{name}` and other text; left alone"
+                    ),
+                );
             }
             takeover_line = Some(format!(
                 "sieve: taking over: {label}: the declared script replaces the active `{}`, which stays on the account, inactive",

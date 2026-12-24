@@ -171,7 +171,6 @@ for one in ALL:
 case("no accounts", {}, expect="sieve: 0 accounts")
 case("other kinds of account are skipped", only("fresh"), extra=[{"id": "i9", "@type": "Domain", "name": "d"}, {"id": "i8", "name": "untyped"}], expect="1 accounts")
 case("a group without a name", {}, extra=[{"id": "i9", "@type": "Group"}], expect="created and activated on Group None")
-case("a hand-made script under the declared name is refused", {"handmade": [script("plusaddress-hand", "# my own\nkeep;")]}, expect_code=1, expect="refusing to destroy it")
 case("no declaration file", only("boss", "fresh"), env={"SIEVE_OWN_FILE": tmp + "/none.json"}, expect="with a script of their own")
 case("the text from the variable", only("fresh"), env={"SIEVE_TEXT": PLUS.replace('"x"', '"y"')}, expect="1 created")
 case("an empty variable: the file", only("plain"), env={"SIEVE_TEXT": ""}, expect="1 unchanged")
@@ -197,6 +196,17 @@ for missing in ("STALWART_URL", "STALWART_RECOVERY_ADMIN"):
 case("empty credential", env={"STALWART_RECOVERY_ADMIN": ""}, expect_code=1, expect="sieve: the admin credential is empty")
 case("TLS with the CA of the variable", only("plain"), tls=leaf, expect="1 unchanged")
 case("TLS under another CA: refused", only("plain"), tls=leaf, env={"STALWART_CA": certificate(tmp, "stranger")[0]}, expect_code=1, errors="any")
+
+# Intended difference: other text under the declared name. The Python program stops there, the Rust program leaves it,
+# serves the other accounts and ends with 1.
+for which, command in compare.programs("cmlf-sieve-apply").items():
+    answer, state = server({"handmade": [script("plusaddress-hand", "# my own\nkeep;")]})
+    fake = Fake(answer)
+    code, out, err = compare.run(command, {"STALWART_URL": fake.url, "STALWART_CA": ca[0], "STALWART_RECOVERY_ADMIN": ADMIN, "SIEVE_FILE": tmp + "/rule.sieve", "SIEVE_OWN_FILE": tmp + "/own.json", "SIEVE_OWN_DIR": tmp})
+    fake.stop()
+    wanted = "refusing to destroy it" if which == "python" else "1 of them without the declared script"
+    kept = [t for _, _, t in left(state)["ihandmade"]] == ["# my own\nkeep;"]
+    compare.report(f"other text under the declared name, {which}", [] if code == 1 and wanted in out + err and kept else [f"{code} {out!r} {err[-300:]!r} {left(state)}"])
 
 # Intended differences: an inactive script under the declared name. The Python program asks the server to destroy and
 # create in one call, which it refuses, and it would destroy a hand-written text if the server did not.
