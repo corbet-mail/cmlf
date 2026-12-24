@@ -1,0 +1,234 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 Julian Corbet
+
+//! The applier against a stub server that keeps scripts and blobs (invented accounts).
+
+use cmlf::apply::{NAME, Own, Server, run};
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+
+const RULE: &str =
+    "require [\"fileinto\"];\n# plusaddress-autofolder: declared\n:detail fileinto \"x\"\n";
+const OWN: &str = "require [\"redirect\"];\nredirect \"a@example.invalid\";\nfileinto \"x\"\n";
+
+struct Script {
+    id: String,
+    name: String,
+    blob: String,
+    active: bool,
+}
+
+#[derive(Default)]
+struct Stub {
+    accounts: Vec<String>,
+    scripts: BTreeMap<String, Vec<Script>>,
+    blobs: Vec<String>,
+    uploaded: String,
+    writes: u32,
+}
+
+impl Stub {
+    fn blob(&mut self, text: &str) -> String {
+        self.blobs.push(text.to_owned());
+        format!("b{}", self.blobs.len() - 1)
+    }
+
+    fn add(&mut self, account: &str, name: &str, text: &str, active: bool) {
+        let blob = self.blob(text);
+        let list = self.scripts.entry(format!("i{account}")).or_default();
+        list.push(Script {
+            id: format!("s{blob}"),
+            name: name.to_owned(),
+            blob,
+            active,
+        });
+    }
+
+    fn active(&self, account: &str) -> Vec<(&str, String)> {
+        self.scripts[&format!("i{account}")]
+            .iter()
+            .filter(|s| s.active)
+            .map(|s| {
+                let text = &self.blobs[s.blob[1..].parse::<usize>().unwrap()];
+                (s.name.as_str(), text.replace("\r\n", "\n"))
+            })
+            .collect()
+    }
+
+    fn one(&mut self, method: &str, args: &Value) -> Value {
+        let account = args["accountId"].as_str().unwrap_or_default().to_owned();
+        match method {
+            "x:Account/get" => {
+                let list: Vec<Value> = self
+                    .accounts
+                    .iter()
+                    .map(|n| json!({ "id": format!("i{n}"), "@type": "User", "name": n }))
+                    .collect();
+                json!({ "list": list })
+            }
+            "SieveScript/get" => {
+                let list: Vec<Value> = self
+                    .scripts
+                    .entry(account)
+                    .or_default()
+                    .iter()
+                    .filter(|s| args["ids"].as_array().is_none_or(|ids| ids.iter().any(|i| *i == s.id)))
+                    .map(|s| json!({ "id": s.id, "name": s.name, "blobId": s.blob, "isActive": s.active }))
+                    .collect();
+                json!({ "list": list })
+            }
+            "Blob/get" => {
+                let at: usize = args["ids"][0].as_str().unwrap()[1..].parse().unwrap();
+                json!({ "list": [{ "data:asText": self.blobs[at] }] })
+            }
+            "Blob/upload" => {
+                self.uploaded = args["create"]["b"]["data"][0]["data:asText"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned();
+                json!({})
+            }
+            "SieveScript/set" => {
+                self.writes += 1;
+                if let Some(update) = args["update"].as_object() {
+                    let blob = self.blob(&self.uploaded.clone());
+                    let id = update.keys().next().unwrap().clone();
+                    let list = self.scripts.get_mut(&account).unwrap();
+                    list.iter_mut().find(|s| s.id == id).unwrap().blob = blob;
+                    return json!({ "updated": { id: null } });
+                }
+                if let Some(gone) = args["destroy"].as_array() {
+                    let list = self.scripts.get_mut(&account).unwrap();
+                    list.retain(|s| !gone.iter().any(|i| *i == s.id));
+                }
+                let Some(name) = args["create"]["s"]["name"].as_str() else {
+                    return json!({ "destroyed": args["destroy"] });
+                };
+                // As the server: a name can be created only once, whatever the same call destroys.
+                let list = self.scripts.entry(account.clone()).or_default();
+                if args["destroy"].is_array() || list.iter().any(|s| s.name == name) {
+                    return json!({ "notCreated": { "s": { "type": "alreadyExists" } } });
+                }
+                list.iter_mut().for_each(|s| s.active = false);
+                let text = self.uploaded.clone();
+                self.add(&account[1..], name, &text, true);
+                json!({ "created": { "s": { "id": "new" } } })
+            }
+            other => panic!("unexpected {other}"),
+        }
+    }
+}
+
+impl Server for Stub {
+    fn call(&mut self, calls: Vec<(&str, Value, &str)>) -> Result<Vec<Value>, String> {
+        Ok(calls.iter().map(|(m, a, _)| self.one(m, a)).collect())
+    }
+}
+
+fn apply(stub: &mut Stub, dry: bool) -> (Result<(), String>, String) {
+    let own = || {
+        Ok([
+            ("boss", "own-rule"),
+            ("boss2", "plusaddress-other"),
+            ("adm", "plusaddress-admin"),
+            ("gen", "plusaddress-gen"),
+            ("handmade", "plusaddress-hand"),
+        ]
+        .map(|(account, name)| Own {
+            account: account.into(),
+            name: name.into(),
+            text: OWN.into(),
+        })
+        .into())
+    };
+    let mut out = Vec::new();
+    let result = run(stub, RULE.into(), own, dry, &mut out);
+    (result, String::from_utf8(out).unwrap())
+}
+
+fn server() -> Stub {
+    let mut s = Stub {
+        accounts: [
+            "fresh", "plain", "mine", "boss", "boss2", "adm", "legacy", "marked", "hand", "gen",
+        ]
+        .map(String::from)
+        .into(),
+        ..Stub::default()
+    };
+    let legacy = "require [\"fileinto\", \"subaddress\", \"variables\", \"mailbox\"];\n\nif address :detail :matches \"to\" \"*\" {\n    fileinto :create \"${1}\";\n}\n";
+    s.add("plain", NAME, RULE, true);
+    s.add("mine", "my-own", "keep;", true);
+    s.add(
+        "boss",
+        "plusaddress-autofolder-v2",
+        "# old custom\nkeep;",
+        true,
+    );
+    s.add("boss2", "plusaddress-other", OWN, true);
+    s.add("adm", NAME, "# hand written\nkeep;", true);
+    s.add("legacy", NAME, legacy, true);
+    s.add(
+        "marked",
+        NAME,
+        "# plusaddress-autofolder: declared v1\n",
+        true,
+    );
+    s.add("hand", NAME, "# hand written\nkeep;", true);
+    s.add(
+        "gen",
+        "plusaddress-gen",
+        "# GENERATED by some.py from some.json: do not edit.\nkeep;",
+        true,
+    );
+    s
+}
+
+#[test]
+fn every_kind_of_account_then_nothing_more() {
+    let mut s = server();
+    let (result, out) = apply(&mut s, false);
+    assert_eq!(result, Ok(()));
+    assert_eq!(s.active("fresh"), [(NAME, RULE.to_owned())]);
+    assert_eq!(s.active("boss"), [("own-rule", OWN.to_owned())]);
+    assert!(
+        s.scripts["iboss"]
+            .iter()
+            .any(|x| x.name == "plusaddress-autofolder-v2" && !x.active)
+    );
+    assert_eq!(s.active("adm"), [("plusaddress-admin", OWN.to_owned())]);
+    assert_eq!(s.active("legacy"), [(NAME, RULE.to_owned())]);
+    assert_eq!(s.active("marked"), [(NAME, RULE.to_owned())]);
+    assert_eq!(s.active("gen"), [("plusaddress-gen", OWN.to_owned())]);
+    assert_eq!(s.active("mine")[0].0, "my-own");
+    assert_eq!(s.active("hand")[0].1, "# hand written\nkeep;");
+    assert!(out.contains("differs: User hand"), "{out}");
+    assert!(out.contains("3 updated"), "{out}");
+    let writes = s.writes;
+    let (_, again) = apply(&mut s, false);
+    assert_eq!(s.writes, writes);
+    assert!(!again.contains("taking over"), "{again}");
+}
+
+#[test]
+fn a_dry_run_writes_nothing() {
+    let mut s = server();
+    let (result, out) = apply(&mut s, true);
+    assert_eq!(result, Ok(()));
+    assert_eq!(s.writes, 0);
+    assert!(
+        out.contains("would create and activate the rule on User fresh"),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_hand_made_script_under_the_declared_name_is_refused() {
+    let mut s = Stub {
+        accounts: vec!["handmade".into()],
+        ..Stub::default()
+    };
+    s.add("handmade", "plusaddress-hand", "# my own\nkeep;", true);
+    let (result, _) = apply(&mut s, false);
+    assert!(result.unwrap_err().contains("refusing to destroy"));
+    assert_eq!(s.writes, 0);
+}

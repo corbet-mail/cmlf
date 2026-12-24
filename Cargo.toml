@@ -1,4 +1,24 @@
-# The Rust part of cmlf: the test that runs the declared Sieve rule in the Sieve engine of the mail server (tests/engine). The tools are Python (tools/).
+# The programs of cmlf (src/), and the test that runs the declared Sieve rule in the Sieve engine of the mail
+# server (tests/engine).
 [workspace]
 members = ["tests/engine"]
+default-members = [".", "tests/engine"]
 resolver = "3"
+
+[package]
+name = "cmlf"
+version = "0.1.0"
+edition = "2024"
+description = "The mail filter family: declares the Sieve filing rules of the mailboxes of a Stalwart mail server"
+license = "LGPL-3.0-or-later"
+repository = "https://git.corbet.ch/corbet-mail/cmlf"
+readme = "README.md"
+
+[dependencies]
+cmll = { git = "https://git.corbet.ch/corbet-mail/cmll", rev = "d689d9a4a6001cb55fb15bd3d9802d18b44d341a" }
+regex = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[profile.release]
+lto = true
+strip = true
