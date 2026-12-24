@@ -14,7 +14,10 @@ mode = "native"
 kind = "nix"
 mode = "eval"
 
-# The Sieve rule in the interpreter of the mail server: tests/engine compiles the declared plus-address rule and the two generated scripts with the
+# A native toolchain and cmake for the checks and the release: the TLS library builds with them.
+[check_shell]
+
+# The Rust programs (formatting, Clippy, tests) and the Sieve rule in the interpreter of the mail server: tests/engine compiles the declared plus-address rule and the two generated scripts with the
 # Stalwart release's own Sieve crate (a git dependency on its release tag; Cargo.lock is committed) and runs them against messages. It runs the generator,
 # so it needs python3.
 [checks.rule]
@@ -27,3 +30,17 @@ runs_on = "linux"
 checks = ["native", "eval", "rule"]
 workflow = "ci"
 command = ["ccid:run-declared-checks"]
+
+# A release is one static Linux binary per program (x86_64, musl) and the plus-address rule, plus SHA256SUMS, built only when a release is
+# dispatched.
+[checks.release-build]
+kind = "commands"
+commands = [["bash", ".ci/release-build.sh"]]
+# never cached: a cached check sees only its declared environment, and the release run hands over CCID_RELEASE_*
+cache = false
+
+[release]
+kind = "binary"
+version = "Cargo.toml"
+platforms = ["linux-x86_64"]
+build = ["release-build"]

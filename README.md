@@ -4,7 +4,7 @@
 **Security and dependencies:** watched by Renovate (with OSV vulnerability alerts); an update is merged only when its tests pass. See the [security policy](SECURITY.md).
 <!-- ccid:security:end -->
 
-The mail filter family. Today it holds the plus-address filing rule and the programs that declare the Sieve filing rules of a Stalwart mail server. The programs are stdlib-only Python 3, deployed through nixmail (`packages.<system>.cmlf`); the rule has its test in Rust (`tests/engine`).
+The mail filter family. Today it holds the plus-address filing rule and the programs that declare the Sieve filing rules of a Stalwart mail server. The programs are in Rust (`src/`), deployed through nixmail; the Python originals (`tools/`, `packages.<system>.cmlf`) stay until the deployment has switched. The rule has its test in `tests/engine`.
 
 ## The rule: `rules/plusaddress-autofolder.sieve`
 
@@ -50,10 +50,15 @@ Renders two declared Sieve scripts (a redirect-by-sender script and a file-by-se
 
 The tables are data and live with the deployment, not here; the plus-address rule is code and lives here (`rules/`), the deployment keeps a checked copy.
 
-## Tests
+## The Rust programs
 
-- `tests/*.test.py`, offline, with stubs and invented data; the flake check `tool-tests` runs them.
-- `tests/engine` (Cargo workspace at the root, `Cargo.lock` committed): compiles and runs the rule, and the two scripts `cmlf-rule-gen` generates from it, in the Sieve interpreter of the mail server release that serves the mailboxes (the `sieve-rs` crate at the Stalwart release tag, with the limits and capabilities the server gives a user script), against messages and envelope recipients, and asserts the folder asked for. It runs the generator, so it needs `python3`. `cargo test --locked`; `ccid` runs it as the check `rule` with `cargo fmt` and `cargo clippy`. When the server is upgraded, move the tag in `tests/engine/Cargo.toml` and run it again.
+`cmlf-sieve-apply` signs in at `/.well-known/jmap` of `STALWART_URL` and keeps every request on that address, whatever public name the session states. An empty `STALWART_CA` means the system's certificate authorities. Plain `http` is accepted only for a loopback address. The wording of connection, TLS and input-file errors differs from the Python programs' tracebacks.
+
+## Build, test, release
+
+- `cargo test` (Cargo workspace at the root, `Cargo.lock` committed): the applier against a stub server, the generator, and `tests/engine`, which compiles and runs the rule, and the two scripts generated from it, in the Sieve interpreter of the mail server release that serves the mailboxes (the `sieve-rs` crate at the Stalwart release tag, with the limits and capabilities the server gives a user script), against messages and envelope recipients. `ccid` runs it as the check `rule` with `cargo fmt` and `cargo clippy`. When the server is upgraded, move the tag in `tests/engine/Cargo.toml` and run it again. The engine test runs the generator, so it needs `python3`.
+- A release (dispatched on main) publishes one static binary per program, `plusaddress-autofolder.sieve` and `SHA256SUMS`; the version is the one in `Cargo.toml`.
+- Until the Python programs leave: `tests/*.test.py` (flake check `tool-tests`), `equivalence/run.py` (both implementations against a local fake server and on files; needs python3, openssl, `cargo build -p cmlf`) and `equivalence/real.py` (the applier against a throwaway Stalwart, see its first lines).
 
 ## License
 
