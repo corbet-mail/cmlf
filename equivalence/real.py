@@ -26,10 +26,10 @@ SCRIPTS = {
     "mine": [("my-own", "keep;", True)],
     "boss": [("my-old", "keep;", True)],
     "legacy": [("plusaddress-autofolder", 'require ["fileinto", "subaddress", "variables", "mailbox"];\r\n\r\nif address :detail :matches "to" "*" {\r\n    fileinto :create "${1}";\r\n}\r\n', True)],
-    "stale": [("plusaddress-autofolder", "keep;", False)],
+    "idle": [("x", "keep;", False)],
     "team": [],
 }
-LINES = [{"@type": "create", "object": "Account", "value": {n: {"@type": "Group" if n == "team" else "User", "name": n, "domainId": "#dom"}}} for n in [*SCRIPTS, "handmade"]]
+LINES = [{"@type": "create", "object": "Account", "value": {n: {"@type": "Group" if n == "team" else "User", "name": n, "domainId": "#dom"}}} for n in [*SCRIPTS, "handmade", "stale"]]
 
 
 def prepare(mail, scripts):
@@ -70,4 +70,24 @@ for number, (server, cli, label) in enumerate(engines()):
             problems.append(f"python {seen['python']}\n      rust   {seen['rust']}")
         print("      " + seen["python"][0][0][1].strip().replace("\n", "\n      ") + seen["python"][0][0][2])
         compare.report(f"{label}: {case}", problems)
+    for what, text in (("of ours", "# plusaddress-autofolder: declared v0\r\nkeep;"), ("somebody wrote", "keep;")):
+        seen = {}
+        for which, command in compare.programs("cmlf-sieve-apply").items():
+            mail = Stalwart(server, cli, os.path.join(tmp, f"{number}-{which}-{what[:3]}"), lines=LINES)
+            ids = prepare(mail, {"stale": [("plusaddress-autofolder", text, False)]})
+            env = {"STALWART_URL": mail.url, "STALWART_CA": ca[0], "STALWART_RECOVERY_ADMIN": ADMIN, "SIEVE_FILE": RULE, "SIEVE_OWN_FILE": tmp + "/own.json", "SIEVE_OWN_DIR": tmp}
+            seen[which] = (compare.run(command, env), left(mail, ids)["stale"], left(mail, ids)["team"])
+            mail.stop()
+        python, rust = seen["python"], seen["rust"]
+        problems = []
+        # Intended difference: the Python program stops at this account and the accounts after it get nothing.
+        if python[0][0] != 1 or "alreadyExists" not in python[0][2] or python[2]:
+            problems.append(f"python: {python}")
+        if rust[0][0] != 0 or not rust[2]:
+            problems.append(f"rust: {rust}")
+        if what == "of ours" and [s[1] for s in rust[1]] != [True]:
+            problems.append(f"rust, ours not replaced: {rust}")
+        if what == "somebody wrote" and rust[1] != [("plusaddress-autofolder", False, text)]:
+            problems.append(f"rust, text not kept: {rust}")
+        compare.report(f"{label}: inactive script {what} under the name", problems)
 compare.finish()

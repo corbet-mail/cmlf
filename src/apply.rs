@@ -194,6 +194,7 @@ impl Declared {
             None => (NAME, self.rule.as_str(), false),
         };
         let want = norm(text);
+        let mut takeover_line = None;
         if let Some(active) = active {
             let blob = active
                 .get("blobId")
@@ -231,13 +232,32 @@ impl Declared {
                     "sieve: {label}: the active script already has the declared name `{name}` with other text: refusing to destroy it"
                 ));
             }
-            say(
-                out,
-                format!(
-                    "sieve: taking over: {label}: the declared script replaces the active `{}`, which stays on the account, inactive",
-                    shown(active.get("name"))
-                ),
-            )?;
+            takeover_line = Some(format!(
+                "sieve: taking over: {label}: the declared script replaces the active `{}`, which stays on the account, inactive",
+                shown(active.get("name"))
+            ));
+        }
+        let stale = scripts
+            .iter()
+            .find(|s| s["name"] == name && !truthy(&s["isActive"]));
+        if let Some(stale) = stale {
+            // Only a text of ours is replaced: what somebody wrote stays, also when it is not active.
+            let blob = stale
+                .get("blobId")
+                .ok_or("sieve: an answer lacks `blobId`")?;
+            let have = script_text(server, aid, blob)?;
+            if norm(&have) != want && !ours(&have) {
+                count.differs += 1;
+                return say(
+                    out,
+                    format!(
+                        "sieve: differs: {label} has an inactive script `{name}` of its own; left alone"
+                    ),
+                );
+            }
+        }
+        if let Some(line) = takeover_line {
+            say(out, line)?;
         }
         if self.dry {
             count.created += 1;
@@ -251,16 +271,25 @@ impl Declared {
                 format!("sieve: would create and activate {what} on {label}"),
             );
         }
-        // An inactive script of our name with other text would block the create by its name: it is replaced.
-        let mut stale = Vec::new();
-        for s in scripts {
-            if s["name"] == name && !truthy(&s["isActive"]) {
-                stale.push(need(s, "id")?.to_owned());
+        // An inactive script of our name blocks the create. It has to go in a call of its own: the server
+        // creates before it destroys, so one call with both is refused (alreadyExists).
+        let set = json!({ "accountId": aid, "create": { "s": { "name": name, "blobId": "#b" } }, "onSuccessActivateScript": "#s" });
+        if let Some(stale) = stale {
+            let id = need(stale, "id")?;
+            let destroyed = one(
+                server,
+                "SieveScript/set",
+                json!({ "accountId": aid, "destroy": [id] }),
+            )?;
+            if !destroyed["destroyed"]
+                .as_array()
+                .is_some_and(|d| d.iter().any(|d| d == id))
+            {
+                return Err(format!(
+                    "sieve: {label}: the inactive script `{name}` was not destroyed: {}",
+                    destroyed.get("notDestroyed").map_or("None".into(), repr)
+                ));
             }
-        }
-        let mut set = json!({ "accountId": aid, "create": { "s": { "name": name, "blobId": "#b" } }, "onSuccessActivateScript": "#s" });
-        if !stale.is_empty() {
-            set["destroy"] = json!(stale);
         }
         let res = server.call(vec![
             ("Blob/upload", upload(aid, text), "0"),

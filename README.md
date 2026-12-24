@@ -52,7 +52,7 @@ The tables are data and live with the deployment, not here; the plus-address rul
 
 ## The Rust programs
 
-`cmlf-sieve-apply` signs in at `/.well-known/jmap` of `STALWART_URL` and keeps every request on that address, whatever public name the session states. An empty `STALWART_CA` means the system's certificate authorities. Plain `http` is accepted only for a loopback address. The wording of connection, TLS and input-file errors differs from the Python programs' tracebacks.
+`cmlf-sieve-apply` signs in at `/.well-known/jmap` of `STALWART_URL` and keeps every request on that address, whatever public name the session states. An empty `STALWART_CA` means the system's certificate authorities. Plain `http` is accepted only for a loopback address. Two differences from the Python program, both faults there: an inactive script under the declared name is destroyed in a call of its own before the create (in one call the server refuses it and the run stops at that account), and only when its text is ours; a text somebody wrote is kept and reported as `differs`. The wording of connection, TLS and input-file errors differs from the Python programs' tracebacks.
 
 ## Build, test, release
 

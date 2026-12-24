@@ -232,3 +232,37 @@ fn a_hand_made_script_under_the_declared_name_is_refused() {
     assert!(result.unwrap_err().contains("refusing to destroy"));
     assert_eq!(s.writes, 0);
 }
+
+#[test]
+fn an_inactive_script_of_ours_under_the_name_is_replaced() {
+    let mut s = Stub {
+        accounts: vec!["parked".into()],
+        ..Stub::default()
+    };
+    s.add(
+        "parked",
+        NAME,
+        "# plusaddress-autofolder: declared v0\n",
+        false,
+    );
+    let (result, _) = apply(&mut s, false);
+    assert_eq!(result, Ok(()));
+    assert_eq!(s.active("parked"), [(NAME, RULE.to_owned())]);
+    assert_eq!(s.scripts["iparked"].len(), 1);
+}
+
+#[test]
+fn an_inactive_script_somebody_wrote_is_kept() {
+    let mut s = Stub {
+        accounts: vec!["boss".into(), "parked".into()],
+        ..Stub::default()
+    };
+    s.add("parked", NAME, "keep;", false);
+    s.add("boss", "my-old", "keep;", true);
+    s.add("boss", "own-rule", "keep;", false);
+    let (result, out) = apply(&mut s, false);
+    assert_eq!(result, Ok(()));
+    assert_eq!(s.writes, 0);
+    assert!(!out.contains("taking over"), "{out}");
+    assert!(out.contains("2 with a script of their own"), "{out}");
+}
