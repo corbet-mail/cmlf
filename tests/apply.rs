@@ -299,3 +299,17 @@ fn the_holiday_reply_stays_on() {
     assert_eq!(s.writes, 0);
     assert_eq!(s.active("boss")[0].0, "managed");
 }
+
+#[test]
+fn a_filter_added_in_the_web_mail_stays() {
+    let mut s = Stub {
+        accounts: vec!["plain".into()],
+        ..Stub::default()
+    };
+    let text = format!("/* @metadata:begin\n{{}}\n@metadata:end */\nkeep;\n{RULE}");
+    s.add("plain", NAME, &text, true);
+    let (result, out) = apply(&mut s, false);
+    assert_eq!(result, Ok(()));
+    assert_eq!(s.writes, 0);
+    assert!(out.contains("differs: User plain"), "{out}");
+}
