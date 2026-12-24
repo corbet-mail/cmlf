@@ -87,11 +87,10 @@ def server(accounts, broken=(), error=(), strip=(), extra=()):
                 return method, {"notUpdated": {sid: {"type": "invalidSieve", "description": "line 1: \"x\"", "properties": None}}}
             if "lost" not in broken:
                 next(s for s in scripts if s["id"] == sid)["blobId"] = blob(state["uploaded"])
+                if "onSuccessActivateScript" in args:
+                    for s in scripts:
+                        s["isActive"] = s["id"] == args["onSuccessActivateScript"]
             return method, {"updated": {sid: None}}
-        if "create" not in args:
-            gone = args.get("destroy", [])
-            scripts[:] = [s for s in scripts if s["id"] not in gone]
-            return method, {"destroyed": gone}
         # as the server: it creates before it destroys, so a name that is there is refused
         if any(s["name"] == args["create"]["s"]["name"] for s in scripts):
             return method, {"notCreated": {"s": {"type": "alreadyExists"}}}
@@ -201,8 +200,8 @@ case("TLS under another CA: refused", only("plain"), tls=leaf, env={"STALWART_CA
 
 # Intended differences: an inactive script under the declared name. The Python program asks the server to destroy and
 # create in one call, which it refuses, and it would destroy a hand-written text if the server did not.
-for what, text, python_wants, rust_wants in [("of ours", "# plusaddress-autofolder: declared v0\n", (1, "alreadyExists"), (0, "1 created")),
-                                             ("somebody wrote", "# parked\nkeep;", (1, "alreadyExists"), (0, "has an inactive script `plusaddress-autofolder` of its own"))]:
+for what, text, python_wants, rust_wants in [("of ours", "# plusaddress-autofolder: declared v0\n", (1, "alreadyExists"), (0, "1 updated")),
+                                             ("somebody wrote", "# parked\nkeep;", (1, "alreadyExists"), (1, "has an inactive script `plusaddress-autofolder` of its own"))]:
     for which, command in compare.programs("cmlf-sieve-apply").items():
         answer, state = server({"parked": [script("plusaddress-autofolder", text, False)]})
         fake = Fake(answer)

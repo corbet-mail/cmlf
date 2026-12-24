@@ -95,18 +95,14 @@ impl Stub {
                     let id = update.keys().next().unwrap().clone();
                     let list = self.scripts.get_mut(&account).unwrap();
                     list.iter_mut().find(|s| s.id == id).unwrap().blob = blob;
+                    if let Some(on) = args["onSuccessActivateScript"].as_str() {
+                        list.iter_mut().for_each(|s| s.active = s.id == on);
+                    }
                     return json!({ "updated": { id: null } });
                 }
-                if let Some(gone) = args["destroy"].as_array() {
-                    let list = self.scripts.get_mut(&account).unwrap();
-                    list.retain(|s| !gone.iter().any(|i| *i == s.id));
-                }
-                let Some(name) = args["create"]["s"]["name"].as_str() else {
-                    return json!({ "destroyed": args["destroy"] });
-                };
-                // As the server: a name can be created only once, whatever the same call destroys.
+                let name = args["create"]["s"]["name"].as_str().unwrap();
                 let list = self.scripts.entry(account.clone()).or_default();
-                if args["destroy"].is_array() || list.iter().any(|s| s.name == name) {
+                if list.iter().any(|s| s.name == name) {
                     return json!({ "notCreated": { "s": { "type": "alreadyExists" } } });
                 }
                 list.iter_mut().for_each(|s| s.active = false);
@@ -260,9 +256,46 @@ fn an_inactive_script_somebody_wrote_is_kept() {
     s.add("parked", NAME, "keep;", false);
     s.add("boss", "my-old", "keep;", true);
     s.add("boss", "own-rule", "keep;", false);
+    s.accounts.push("later".into());
     let (result, out) = apply(&mut s, false);
-    assert_eq!(result, Ok(()));
-    assert_eq!(s.writes, 0);
+    assert!(
+        result
+            .unwrap_err()
+            .contains("2 of them without the declared script")
+    );
+    assert_eq!(s.writes, 1, "the later account is still served");
+    assert_eq!(s.active("later"), [(NAME, RULE.to_owned())]);
     assert!(!out.contains("taking over"), "{out}");
     assert!(out.contains("2 with a script of their own"), "{out}");
+}
+
+#[test]
+fn an_inactive_script_of_ours_is_taken_over_from_the_active_one() {
+    let mut s = Stub {
+        accounts: vec!["boss".into()],
+        ..Stub::default()
+    };
+    s.add("boss", "my-old", "keep;", true);
+    s.add("boss", "own-rule", OWN, false);
+    let (result, out) = apply(&mut s, false);
+    assert_eq!(result, Ok(()));
+    assert_eq!(s.active("boss"), [("own-rule", OWN.to_owned())]);
+    assert_eq!(s.scripts["iboss"].len(), 2);
+    assert!(out.contains("taking over"), "{out}");
+}
+
+#[test]
+fn the_holiday_reply_stays_on() {
+    let mut s = Stub {
+        accounts: vec!["boss".into(), "plain".into()],
+        ..Stub::default()
+    };
+    for (account, name) in [("boss", "own-rule"), ("plain", NAME)] {
+        s.add(account, "managed", "vacation \"away\";", true);
+        s.add(account, name, OWN, false);
+    }
+    let (result, _) = apply(&mut s, false);
+    assert_eq!(result, Ok(()));
+    assert_eq!(s.writes, 0);
+    assert_eq!(s.active("boss")[0].0, "managed");
 }

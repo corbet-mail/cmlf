@@ -11,6 +11,8 @@ use std::io::Write;
 pub const NAME: &str = "plusaddress-autofolder";
 /// The line that marks a text of the declared rule.
 const MARKER: &str = "# plusaddress-autofolder: declared";
+/// The script the server itself keeps active while the holiday reply of an account is switched on.
+const HOLIDAY: &str = "managed";
 /// The first rule that was declared, from before the marker.
 const LEGACY: &str = r#"require ["fileinto", "subaddress", "variables", "mailbox"];
 
@@ -149,7 +151,14 @@ pub fn run(
             count.updated,
             count.differs
         ),
-    )
+    )?;
+    if count.blocked > 0 {
+        return Err(format!(
+            "sieve: {} of them without the declared script: an inactive script holds its name (see `differs` above)",
+            count.blocked
+        ));
+    }
+    Ok(())
 }
 
 #[derive(Default)]
@@ -158,6 +167,8 @@ struct Count {
     created: u32,
     updated: u32,
     differs: u32,
+    /// Of `differs`: the declared script could not be made active.
+    blocked: u32,
 }
 
 fn say(out: &mut dyn Write, line: String) -> Result<(), String> {
@@ -206,18 +217,10 @@ impl Declared {
             }
             if active["name"] == name && ours(&have) {
                 // An older text of ours under the declared name: the content is replaced, it stays active.
-                return self.update(
-                    server,
-                    aid,
-                    &label,
-                    need(active, "id")?,
-                    name,
-                    text,
-                    count,
-                    out,
-                );
+                return self.update(server, aid, &label, active, name, text, count, out);
             }
-            if !takeover {
+            // Taking the holiday script over would switch the holiday reply off.
+            if !takeover || active["name"] == HOLIDAY {
                 count.differs += 1;
                 return say(
                     out,
@@ -248,6 +251,7 @@ impl Declared {
             let have = script_text(server, aid, blob)?;
             if norm(&have) != want && !ours(&have) {
                 count.differs += 1;
+                count.blocked += 1;
                 return say(
                     out,
                     format!(
@@ -258,6 +262,9 @@ impl Declared {
         }
         if let Some(line) = takeover_line {
             say(out, line)?;
+        }
+        if let Some(stale) = stale {
+            return self.update(server, aid, &label, stale, name, text, count, out);
         }
         if self.dry {
             count.created += 1;
@@ -271,28 +278,7 @@ impl Declared {
                 format!("sieve: would create and activate {what} on {label}"),
             );
         }
-        // An inactive script of our name blocks the create. It has to go in a call of its own: the server
-        // creates before it destroys, so one call with both is refused (alreadyExists).
         let set = json!({ "accountId": aid, "create": { "s": { "name": name, "blobId": "#b" } }, "onSuccessActivateScript": "#s" });
-        if let Some(stale) = stale {
-            let id = need(stale, "id")?;
-            let destroyed = one(
-                server,
-                "SieveScript/set",
-                json!({ "accountId": aid, "destroy": [id] }),
-            )?;
-            if !destroyed["destroyed"]
-                .as_array()
-                .is_some_and(|d| d.iter().any(|d| d == id))
-            {
-                return Err(format!(
-                    "sieve: {label}: the inactive script `{name}` was not destroyed: {}",
-                    destroyed
-                        .get("notDestroyed")
-                        .map_or("null".into(), Value::to_string)
-                ));
-            }
-        }
         let res = server.call(vec![
             ("Blob/upload", upload(aid, text), "0"),
             ("SieveScript/set", set, "1"),
@@ -341,13 +327,14 @@ impl Declared {
         )
     }
 
+    /// Gives `script` the declared text and, when it is inactive, makes it the active one in the same call.
     #[allow(clippy::too_many_arguments)]
     fn update(
         &self,
         server: &mut dyn Server,
         aid: &str,
         label: &str,
-        id: &str,
+        script: &Value,
         name: &str,
         text: &str,
         count: &mut Count,
@@ -360,13 +347,14 @@ impl Declared {
                 format!("sieve: would update the script `{name}` on {label}"),
             );
         }
+        let id = need(script, "id")?;
+        let mut set = json!({ "accountId": aid, "update": { id: { "blobId": "#b" } } });
+        if !truthy(&script["isActive"]) {
+            set["onSuccessActivateScript"] = json!(id);
+        }
         let res = server.call(vec![
             ("Blob/upload", upload(aid, text), "0"),
-            (
-                "SieveScript/set",
-                json!({ "accountId": aid, "update": { id: { "blobId": "#b" } } }),
-                "1",
-            ),
+            ("SieveScript/set", set, "1"),
         ])?;
         let res = res.get(1).cloned().unwrap_or_default();
         if res["updated"].get(id).is_none() {

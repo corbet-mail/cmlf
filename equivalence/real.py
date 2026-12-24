@@ -83,7 +83,7 @@ for number, (server, cli, label) in enumerate(engines()):
         # Intended difference: the Python program stops at this account and the accounts after it get nothing.
         if python[0][0] != 1 or "alreadyExists" not in python[0][2] or python[2]:
             problems.append(f"python: {python}")
-        if rust[0][0] != 0 or not rust[2]:
+        if rust[0][0] != (what == "somebody wrote") or not rust[2]:
             problems.append(f"rust: {rust}")
         if what == "of ours" and [s[1] for s in rust[1]] != [True]:
             problems.append(f"rust, ours not replaced: {rust}")
