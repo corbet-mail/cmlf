@@ -45,10 +45,16 @@ fn requires(plus: &str, needs: &[&str]) -> String {
 
 /// The rule without its `require` line.
 fn body(plus: &str) -> String {
-    let kept: Vec<&str> = lines(plus)
-        .into_iter()
-        .filter(|l| !l.starts_with("require"))
-        .collect();
+    let mut kept = Vec::new();
+    let mut in_require = false;
+    for line in lines(plus) {
+        if in_require || line.starts_with("require") {
+            // the statement ends with its `;`, which need not be on the first line
+            in_require = !line.contains(';');
+        } else {
+            kept.push(line);
+        }
+    }
     kept.join("\n").trim_matches('\n').to_owned()
 }
 

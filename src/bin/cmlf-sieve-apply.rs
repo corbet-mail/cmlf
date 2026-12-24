@@ -25,10 +25,12 @@ impl Server for Live {
             capability::SIEVE,
             capability::BLOB,
         ];
-        let asked = calls.first().map_or("", |c| c.0).to_owned();
+        let asked = calls.iter().map(|c| c.0).collect::<Vec<_>>().join(" + ");
         let failed = |e: cmll::Error| match e {
+            // the call that was refused, not the first of the request
             cmll::Error::Method(m) => format!(
-                "sieve: {asked}: {} {}",
+                "sieve: {}: {} {}",
+                m.method,
                 m.kind,
                 m.description().unwrap_or_default()
             ),

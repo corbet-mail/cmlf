@@ -185,7 +185,8 @@ case("updated but the old text stays", only("legacy"), broken=("lost",), expect_
 case("take over: the previous script is gone", only("boss"), broken=("gone",), expect_code=1, expect="is gone or still active")
 case("take over: the previous script stays active", only("boss"), broken=("lost",), expect_code=1, expect="is gone or still active")
 for method in ("x:Account/get", "SieveScript/get", "Blob/get", "Blob/upload", "SieveScript/set"):
-    case(f"method error on {method}", only("legacy"), error=(method,), expect_code=1, expect="forbidden not allowed here")
+    # intended difference: the Python program names the first call of a request, the Rust program the refused one
+    case(f"method error on {method}", only("legacy"), error=(method,), expect_code=1, expect="forbidden not allowed here", errors="any" if method == "SieveScript/set" else "same")
 case("account list without list", strip=("x:Account/get",), expect_code=1, errors="any")
 for fault in (401, 403, 500, 503, 429, "half", "close", "garbage"):
     case(f"server fault on the first request: {fault}", only("fresh"), fault=lambda n, m, f=fault: f, expect_code=1, errors="any")

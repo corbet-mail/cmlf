@@ -50,3 +50,11 @@ fn a_bucket_that_is_no_alias_is_named() {
     let plan = json!({ "items": { "a": { "aliases": { "x": { "name": "box+shop" } } }, "b": { "aliases": null } } });
     assert_eq!(undeclared(&redirect(), &plan).unwrap(), ["misc"]);
 }
+
+#[test]
+fn a_require_over_several_lines_is_left_out_whole() {
+    let plus = "require [\"fileinto\",\n         \"mailbox\"];\nfileinto \"x\";\n";
+    let script = redirect_script(&redirect(), plus, note("n")).unwrap();
+    assert!(script.ends_with("}\n\nfileinto \"x\";\n"), "{script}");
+    assert!(script.starts_with("require [\"fileinto\", \"mailbox\", \"envelope\"];\n"));
+}
