@@ -7,6 +7,8 @@
 //! `/ca/ca.crt`), `SIEVE_FILE`, `SIEVE_TEXT`, `SIEVE_OWN_FILE`, `SIEVE_OWN_DIR`, `SIEVE_APPLY_DRY_RUN=1`.
 //! Exit code 1 on any error.
 
+#![forbid(unsafe_code)]
+
 use cmlf::apply::{Own, Server, looks_like_rule, run};
 use cmlf::py::read_text;
 use cmll::{Call, Client, Login, Secret, capability};
