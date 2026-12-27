@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
 // Copyright (C) 2026 Julian Corbet
 
 //! The applier against a stub server that keeps scripts and blobs (invented accounts).

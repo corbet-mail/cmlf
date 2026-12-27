@@ -10,7 +10,7 @@ name = "cmlf"
 version = "0.2.0"
 edition = "2024"
 description = "The mail filter family: declares the Sieve filing rules of the mailboxes of a Stalwart mail server"
-license = "LGPL-3.0-or-later"
+license = "LGPL-3.0-only WITH LGPL-3.0-linking-exception"
 repository = "https://git.corbet.ch/corbet-mail/cmlf"
 readme = "README.md"
 

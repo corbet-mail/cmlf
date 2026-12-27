@@ -62,4 +62,4 @@ The tables are data and live with the deployment, not here; the plus-address rul
 
 ## License
 
-LGPL-3.0-or-later (`COPYING.LESSER`, `COPYING`).
+`LGPL-3.0-only WITH LGPL-3.0-linking-exception`; see `LICENSE`.

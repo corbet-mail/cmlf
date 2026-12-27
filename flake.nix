@@ -21,7 +21,7 @@
             nativeBuildInputs = [ pkgs.python3 ];
             meta = {
               description = "The mail filter family: the Sieve filing rules of the mailboxes.";
-              license = lib.licenses.lgpl3Plus;
+              license = lib.licenses.lgpl3Only;
               mainProgram = "cmlf-sieve-apply";
             };
           }
@@ -30,8 +30,8 @@
             install -Dm755 ${./tools}/cmlf-rule-gen $out/bin/cmlf-rule-gen
             install -Dm644 ${./rules}/plusaddress-autofolder.sieve $out/share/cmlf/plusaddress-autofolder.sieve
             patchShebangs $out/bin
-            install -Dm644 ${./COPYING} $out/share/licenses/cmlf/COPYING
-            install -Dm644 ${./COPYING.LESSER} $out/share/licenses/cmlf/COPYING.LESSER
+            install -Dm644 ${./LICENSE} $out/share/licenses/cmlf/LICENSE
+            cp -r ${./LICENSES} $out/share/licenses/cmlf/LICENSES
           '';
     in
     {
