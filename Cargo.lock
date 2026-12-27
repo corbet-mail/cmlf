@@ -113,7 +113,7 @@ dependencies = [
 [[package]]
 name = "cmll"
 version = "0.1.0"
-source = "git+https://git.corbet.ch/corbet-mail/cmll?rev=ad75107373e47b2e463178d2d35b1369cf468a59#ad75107373e47b2e463178d2d35b1369cf468a59"
+source = "git+https://git.corbet.ch/corbet-mail/cmll?rev=d92e4ed41294987993d2684aa472c97665670497#d92e4ed41294987993d2684aa472c97665670497"
 dependencies = [
  "base64",
  "httpdate",

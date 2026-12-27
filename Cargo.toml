@@ -15,7 +15,7 @@ repository = "https://git.corbet.ch/corbet-mail/cmlf"
 readme = "README.md"
 
 [dependencies]
-cmll = { git = "https://git.corbet.ch/corbet-mail/cmll", rev = "ad75107373e47b2e463178d2d35b1369cf468a59" }
+cmll = { git = "https://git.corbet.ch/corbet-mail/cmll", rev = "d92e4ed41294987993d2684aa472c97665670497" }
 regex = "1"
 serde_json = { version = "1", features = ["preserve_order"] }
 
