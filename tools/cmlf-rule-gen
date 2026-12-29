@@ -37,7 +37,10 @@ def generate(table, plus):
         d = q(e["domain"])
         out += [f'    if anyof (address :domain :is "from" "{d}", address :domain :matches "from" "*.{d}") {{',
                 f'        redirect "{dest(e["bucket"])}";', "        stop;", "    }"]
-    out += [f'    redirect "{dest(table["default"])}";', "    stop;", "}", "", ""]
+    # no `default`: mail of a sender not listed runs on into the plus-address rule and stays in the mailbox it was sent to
+    if table.get("default") is not None:
+        out += [f'    redirect "{dest(table["default"])}";', "    stop;"]
+    out += ["}", "", ""]
     body = [l for l in plus.splitlines() if not l.startswith("require")]
     return "\n".join(out) + "\n".join(body).strip("\n") + "\n"
 
@@ -56,7 +59,7 @@ def undeclared(table, plan):
     """The buckets of the redirect table (and its default) whose address `target_local+bucket` is no alias of any account of the plan: a redirect aimed at an address
     the server does not know."""
     declared = {al["name"] for item in plan["items"].values() for al in (item.get("aliases") or {}).values()}
-    buckets = {e["bucket"] for e in table["senders"]} | {table["default"]}
+    buckets = {e["bucket"] for e in table["senders"]} | ({table["default"]} - {None} if "default" in table else set())
     return sorted(b for b in buckets if f'{table["target_local"]}+{b}' not in declared)
 
 

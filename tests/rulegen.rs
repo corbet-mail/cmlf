@@ -37,6 +37,28 @@ fn both_scripts_carry_their_rules_and_end_with_the_plus_rule() {
     assert!(fol.ends_with("}\nfileinto \"x\";\n"), "{fol}");
 }
 
+/// Only the listed sender is passed on; nothing stops the script for the others, so the plus rule keeps them.
+#[test]
+fn without_a_default_the_other_senders_stay_in_the_mailbox() {
+    for absent in [false, true] {
+        let mut table = redirect();
+        table["default"] = Value::Null;
+        if absent {
+            table.as_object_mut().unwrap().remove("default");
+        }
+        let red = redirect_script(&table, PLUS, note("n")).unwrap();
+        assert_eq!(red.matches("redirect ").count(), 1, "{red}");
+        assert!(
+            red.contains(
+                "redirect \"box+shop@example.invalid\";\n        stop;\n    }\n}\n\nfileinto"
+            ),
+            "{red}"
+        );
+        let plan = json!({ "items": { "a": { "aliases": null } } });
+        assert_eq!(undeclared(&table, &plan).unwrap(), ["shop"]);
+    }
+}
+
 #[test]
 fn a_value_that_could_leave_its_quotes_is_refused() {
     let mut table = redirect();
